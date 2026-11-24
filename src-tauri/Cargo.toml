@@ -1,0 +1,38 @@
+[workspace]
+members = [".", "core"]
+resolver = "2"
+
+[package]
+name = "agent-desk"
+version = "0.1.0"
+description = "Agent Desk, an internal Windows desktop agent"
+authors = ["Agent Desk"]
+edition = "2021"
+license = "UNLICENSED"
+publish = false
+
+[lib]
+name = "agent_desk_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+agent-desk-core = { path = "core" }
+futures-util = "0.3"
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "native-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-updater = "2"
+zeroize = "1"
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", features = ["windows-native"] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

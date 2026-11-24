@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-upsert-step"
+description = "Enables the upsert_step command without any pre-configured scope."
+commands.allow = ["upsert_step"]
+
+[[permission]]
+identifier = "deny-upsert-step"
+description = "Denies the upsert_step command without any pre-configured scope."
+commands.deny = ["upsert_step"]
