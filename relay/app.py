@@ -536,6 +536,35 @@ def muse_chat_ack():
     return jsonify(ok=True, id=item_id, applied=True)
 
 
+# ---------------------------------------------------------------------------
+# /api/agent-chat/feed Read-Only Timeline API (Step 3)
+# ---------------------------------------------------------------------------
+@app.get("/api/agent-chat/feed")
+@require_auth(shared_only=False)
+def agent_chat_feed():
+    with _STATE_LOCK:
+        state = _load_state_unlocked()
+        sorted_items = sorted(
+            state["items"],
+            key=lambda x: (x.get("created_at") or 0, x.get("id") or ""),
+        )
+        feed_items = [
+            {
+                "id": x.get("id"),
+                "message": x.get("message"),
+                "source": x.get("source", "dashboard"),
+                "status": x.get("status", "pending"),
+                "reply": x.get("reply"),
+                "acked": bool(x.get("acked", False)),
+                "created_at": x.get("created_at"),
+                "replied_at": x.get("replied_at"),
+                "acked_at": x.get("acked_at"),
+            }
+            for x in sorted_items
+        ]
+    return jsonify(ok=True, count=len(feed_items), items=feed_items)
+
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "5000"))
     app.run(host="0.0.0.0", port=port)

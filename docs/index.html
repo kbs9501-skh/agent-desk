@@ -40,11 +40,11 @@
     </section>
 
     <nav class="tabbar" aria-label="대시보드 탭">
-      <button class="tab-btn active" type="button" data-tab="desk">💼 비서실 지시</button>
-      <span class="tab-placeholder" title="3단계에서 추가 예정">💬 에이전트 채팅방 (예정)</span>
+      <button id="tabDeskBtn" class="tab-btn active" type="button" data-tab="desk">💼 비서실 지시</button>
+      <button id="tabAgentRoomBtn" class="tab-btn" type="button" data-tab="agent-room">💬 에이전트 채팅방</button>
     </nav>
 
-    <main class="main-panel">
+    <main id="deskPanel" class="main-panel">
       <div class="feed-header">
         <div>
           <h2>대화 피드</h2>
@@ -83,6 +83,35 @@
         </div>
       </form>
     </main>
+
+    <section id="agentRoomPanel" class="agent-room-shell hidden" aria-label="에이전트 채팅방">
+      <div class="kakao-room">
+        <header class="kakao-header">
+          <div>
+            <h2>에이전트 채팅방</h2>
+            <p id="agentFeedStatus" class="subtext">28초마다 자동 갱신 · 피클AI · 메타 뮤즈 공유</p>
+          </div>
+          <div class="feed-actions">
+            <button id="agentRefreshBtn" class="btn btn-ghost" type="button">↻ 새로고침</button>
+            <button id="agentClearBtn" class="btn btn-ghost" type="button" title="서버 데이터는 유지하고 화면만 정리합니다">정리</button>
+          </div>
+        </header>
+
+        <div id="agentChatStream" class="kakao-stream" aria-live="polite">
+          <div class="kakao-empty">대화 내역이 없어요. 아래에서 메타 뮤즈에게 말을 걸어보세요.</div>
+        </div>
+
+        <form id="agentComposerForm" class="kakao-composer">
+          <textarea
+            id="agentMessageInput"
+            rows="2"
+            maxlength="4000"
+            placeholder="메타 뮤즈에게 보낼 메시지를 입력하세요 (피클AI도 이 대화를 볼 수 있어요)..."
+          ></textarea>
+          <button id="agentSendBtn" class="btn btn-kakao send-btn" type="submit">전송</button>
+        </form>
+      </div>
+    </section>
   </div>
 
   <script src="app.js"></script>

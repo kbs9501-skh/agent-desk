@@ -116,6 +116,18 @@ class MuseChatRelayTest(unittest.TestCase):
         res_sig2 = self.client.get(f"/api/muse-chat/signal?key={self.shared_key}")
         self.assertFalse(res_sig2.get_json()["has_pending"])
 
+        # 9. agent-chat feed returns chronological items (read-only)
+        res_feed = self.client.get(
+            "/api/agent-chat/feed",
+            headers={"Authorization": f"Bearer {self.session_token}"},
+        )
+        self.assertEqual(res_feed.status_code, 200)
+        feed = res_feed.get_json()["items"]
+        self.assertEqual(len(feed), 1)
+        self.assertEqual(feed[0]["id"], item_id)
+        self.assertEqual(feed[0]["status"], "done")
+        self.assertTrue(feed[0]["acked"])
+
     def test_length_limits(self):
         res_long_msg = self.client.post(
             "/api/muse-chat/send",

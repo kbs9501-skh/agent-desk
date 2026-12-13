@@ -1,8 +1,10 @@
 (() => {
   const SESSION_FEED_KEY = "agent_desk_muse_feed_v1";
   const SESSION_TOKEN_KEY = "agent_desk_session_token_v1";
+  const AGENT_CLEAR_MARKER_KEY = "agent_desk_agent_clear_ts_v1";
   const CONFIG_KEY = "agent_desk_config_v1";
   const POLL_INTERVAL_MS = 25000;
+  const AGENT_FEED_INTERVAL_MS = 28000;
 
   const els = {
     authStatus: document.getElementById("authStatus"),
@@ -13,6 +15,10 @@
     saveSettingsBtn: document.getElementById("saveSettingsBtn"),
     googleSignInContainer: document.getElementById("googleSignInContainer"),
     logoutBtn: document.getElementById("logoutBtn"),
+    tabDeskBtn: document.getElementById("tabDeskBtn"),
+    tabAgentRoomBtn: document.getElementById("tabAgentRoomBtn"),
+    deskPanel: document.getElementById("deskPanel"),
+    agentRoomPanel: document.getElementById("agentRoomPanel"),
     pollStatusText: document.getElementById("pollStatusText"),
     manualPollBtn: document.getElementById("manualPollBtn"),
     clearLocalFeedBtn: document.getElementById("clearLocalFeedBtn"),
@@ -22,10 +28,20 @@
     targetHint: document.getElementById("targetHint"),
     messageInput: document.getElementById("messageInput"),
     sendBtn: document.getElementById("sendBtn"),
+    agentFeedStatus: document.getElementById("agentFeedStatus"),
+    agentRefreshBtn: document.getElementById("agentRefreshBtn"),
+    agentClearBtn: document.getElementById("agentClearBtn"),
+    agentChatStream: document.getElementById("agentChatStream"),
+    agentComposerForm: document.getElementById("agentComposerForm"),
+    agentMessageInput: document.getElementById("agentMessageInput"),
+    agentSendBtn: document.getElementById("agentSendBtn"),
   };
 
   let pollTimer = null;
+  let agentFeedTimer = null;
   let isPolling = false;
+  let isFetchingAgentFeed = false;
+  let latestAgentItems = [];
   const ackedIds = new Set();
 
   function loadConfig() {
@@ -252,7 +268,183 @@
   function startPolling() {
     if (pollTimer) clearInterval(pollTimer);
     pollTimer = setInterval(pollReplies, POLL_INTERVAL_MS);
+    if (agentFeedTimer) clearInterval(agentFeedTimer);
+    agentFeedTimer = setInterval(fetchAgentFeed, AGENT_FEED_INTERVAL_MS);
   }
+
+  function formatDateLabel(ts) {
+    const d = ts ? new Date(ts * 1000) : new Date();
+    return d.toLocaleDateString("ko-KR", {
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+      weekday: "short",
+    });
+  }
+
+  function getAgentClearTs() {
+    return Number(sessionStorage.getItem(AGENT_CLEAR_MARKER_KEY) || "0") || 0;
+  }
+
+  function renderAgentFeed() {
+    const clearTs = getAgentClearTs();
+    const messages = [];
+
+    for (const item of latestAgentItems) {
+      const createdAt = item.created_at || 0;
+      if (createdAt > clearTs) {
+        messages.push({
+          side: "mine",
+          ts: createdAt,
+          text: item.message,
+          readLabel: item.status === "done" ? "읽음" : "1",
+        });
+      }
+      if (item.status === "done" && item.reply) {
+        const repliedAt = item.replied_at || createdAt;
+        if (repliedAt > clearTs) {
+          const isPickle = String(item.source || "").toLowerCase().includes("pickle");
+          messages.push({
+            side: "theirs",
+            avatar: isPickle ? "🥒" : "✨",
+            senderName: isPickle ? "피클AI" : "메타 뮤즈",
+            ts: repliedAt,
+            text: item.reply,
+            readLabel: item.acked ? "읽음" : "",
+          });
+        }
+      }
+    }
+
+    els.agentChatStream.innerHTML = "";
+    if (!messages.length) {
+      const empty = document.createElement("div");
+      empty.className = "kakao-empty";
+      empty.textContent = "표시할 대화가 없어요. 아래에서 메시지를 보내보세요.";
+      els.agentChatStream.appendChild(empty);
+      return;
+    }
+
+    let prevDate = "";
+    for (const msg of messages) {
+      const dateStr = formatDateLabel(msg.ts);
+      if (dateStr !== prevDate) {
+        prevDate = dateStr;
+        const div = document.createElement("div");
+        div.className = "kakao-date-divider";
+        div.textContent = dateStr;
+        els.agentChatStream.appendChild(div);
+      }
+
+      const row = document.createElement("div");
+      row.className = `kakao-row ${msg.side}`;
+
+      const bubbleWrap = document.createElement("div");
+      bubbleWrap.className = "kakao-bubble-wrap";
+
+      const bubble = document.createElement("div");
+      bubble.className = "kakao-bubble";
+      bubble.textContent = msg.text;
+
+      const meta = document.createElement("div");
+      meta.className = "kakao-meta";
+      if (msg.readLabel) {
+        const readEl = document.createElement("span");
+        readEl.className = "kakao-read";
+        readEl.textContent = msg.readLabel;
+        meta.appendChild(readEl);
+      }
+      const timeEl = document.createElement("span");
+      timeEl.textContent = formatTime(msg.ts);
+      meta.appendChild(timeEl);
+
+      bubbleWrap.append(bubble, meta);
+
+      if (msg.side === "theirs") {
+        const avatar = document.createElement("div");
+        avatar.className = "kakao-avatar";
+        avatar.textContent = msg.avatar;
+
+        const col = document.createElement("div");
+        col.className = "kakao-col";
+        const sender = document.createElement("div");
+        sender.className = "kakao-sender";
+        sender.textContent = msg.senderName;
+        col.append(sender, bubbleWrap);
+        row.append(avatar, col);
+      } else {
+        const col = document.createElement("div");
+        col.className = "kakao-col";
+        col.appendChild(bubbleWrap);
+        row.appendChild(col);
+      }
+
+      els.agentChatStream.appendChild(row);
+    }
+    els.agentChatStream.scrollTop = els.agentChatStream.scrollHeight;
+  }
+
+  async function fetchAgentFeed() {
+    if (isFetchingAgentFeed || !getSessionToken() || !loadConfig().relayUrl) {
+      return;
+    }
+    isFetchingAgentFeed = true;
+    try {
+      const data = await apiFetch("/api/agent-chat/feed", { method: "GET" });
+      latestAgentItems = Array.isArray(data.items) ? data.items : [];
+      renderAgentFeed();
+      els.agentFeedStatus.textContent = `최근 갱신: ${formatTime()} (28초마다 자동 갱신)`;
+    } catch (err) {
+      els.agentFeedStatus.textContent = `피드 오류: ${err.message}`;
+    } finally {
+      isFetchingAgentFeed = false;
+    }
+  }
+
+  function switchTab(tabName) {
+    const isAgent = tabName === "agent-room";
+    els.tabDeskBtn.classList.toggle("active", !isAgent);
+    els.tabAgentRoomBtn.classList.toggle("active", isAgent);
+    els.deskPanel.classList.toggle("hidden", isAgent);
+    els.agentRoomPanel.classList.toggle("hidden", !isAgent);
+    if (isAgent) {
+      fetchAgentFeed();
+    }
+  }
+
+  els.tabDeskBtn.addEventListener("click", () => switchTab("desk"));
+  els.tabAgentRoomBtn.addEventListener("click", () => switchTab("agent-room"));
+  els.agentRefreshBtn.addEventListener("click", fetchAgentFeed);
+  els.agentClearBtn.addEventListener("click", () => {
+    const latestTs = latestAgentItems.reduce((acc, x) => {
+      return Math.max(acc, x.created_at || 0, x.replied_at || 0);
+    }, Math.floor(Date.now() / 1000));
+    sessionStorage.setItem(AGENT_CLEAR_MARKER_KEY, String(latestTs));
+    renderAgentFeed();
+  });
+
+  els.agentComposerForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const text = els.agentMessageInput.value.trim();
+    if (!text) return;
+    if (!getSessionToken()) {
+      els.agentFeedStatus.textContent = "먼저 연결 설정에서 Google 로그인을 해주세요.";
+      return;
+    }
+    els.agentSendBtn.disabled = true;
+    try {
+      await apiFetch("/api/muse-chat/send", {
+        method: "POST",
+        body: JSON.stringify({ message: text, source: "agent_chat" }),
+      });
+      els.agentMessageInput.value = "";
+      await fetchAgentFeed();
+    } catch (err) {
+      els.agentFeedStatus.textContent = `전송 실패: ${err.message}`;
+    } finally {
+      els.agentSendBtn.disabled = false;
+    }
+  });
 
   els.settingsToggleBtn.addEventListener("click", () => {
     els.settingsPanel.classList.toggle("hidden");
