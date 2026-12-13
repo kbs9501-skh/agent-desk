@@ -231,7 +231,7 @@ def require_auth(shared_only: bool = False):
 # Storage (/tmp atomic file + optional remote Gist snapshot backup)
 # ---------------------------------------------------------------------------
 def _empty_state() -> dict:
-    return {"items": []}
+    return {"items": [], "posts": []}
 
 
 def _restore_remote_snapshot() -> dict | None:
@@ -343,6 +343,9 @@ def _prune_items_unlocked(items: list[dict]) -> list[dict]:
 
 def _save_state_unlocked(state: dict) -> None:
     state["items"] = _prune_items_unlocked(state.get("items", []))
+    posts = state.get("posts") or []
+    if len(posts) > 150:
+        state["posts"] = posts[-150:]
     _write_tmp_unlocked(state)
     snapshot_copy = json.loads(json.dumps(state, ensure_ascii=False))
     _push_remote_snapshot_async(snapshot_copy)
@@ -471,6 +474,9 @@ def muse_chat_send():
     body = request.get_json(silent=True) or {}
     message = body.get("message")
     source = (body.get("source") or "dashboard").strip() or "dashboard"
+    target = (body.get("target") or "muse").strip().lower() or "muse"
+    if target not in ("all", "pickle", "muse", "instinct", "hark"):
+        target = "muse"
 
     if not isinstance(message, str) or not message.strip():
         return jsonify(ok=False, error="message_required"), 400
@@ -484,6 +490,7 @@ def muse_chat_send():
         "id": item_id,
         "message": message,
         "source": source[:64],
+        "target": target,
         "status": "pending",
         "reply": None,
         "acked": False,
@@ -497,7 +504,14 @@ def muse_chat_send():
         state["items"].append(entry)
         _save_state_unlocked(state)
 
-    return jsonify(ok=True, id=item_id, status="pending")
+    return jsonify(ok=True, id=item_id, status="pending", target=target)
+
+
+def _is_muse_pending(item: dict) -> bool:
+    if item.get("status") != "pending":
+        return False
+    target = (item.get("target") or "muse").lower()
+    return target in ("muse", "all")
 
 
 @app.get("/api/muse-chat/signal")
@@ -505,7 +519,7 @@ def muse_chat_send():
 def muse_chat_signal():
     with _STATE_LOCK:
         state = _load_state_unlocked()
-        pending = [x for x in state["items"] if x.get("status") == "pending"]
+        pending = [x for x in state["items"] if _is_muse_pending(x)]
 
     latest_id = pending[-1]["id"] if pending else None
     return jsonify(
@@ -526,10 +540,11 @@ def muse_chat_pending():
                 "id": x["id"],
                 "message": x["message"],
                 "source": x.get("source", "dashboard"),
+                "target": x.get("target", "muse"),
                 "created_at": x.get("created_at"),
             }
             for x in state["items"]
-            if x.get("status") == "pending"
+            if _is_muse_pending(x)
         ]
     return jsonify(ok=True, count=len(pending), items=pending)
 
@@ -607,15 +622,50 @@ def muse_chat_ack():
 
 
 # ---------------------------------------------------------------------------
-# /api/agent-chat/feed Read-Only Timeline API (Step 3)
+# /api/agent-chat/* Multi-Agent Orchestration Feed API
 # ---------------------------------------------------------------------------
+@app.post("/api/agent-chat/post")
+@require_auth(shared_only=False)
+def agent_chat_post():
+    body = request.get_json(silent=True) or {}
+    sender = (body.get("sender") or "pickle").strip().lower()
+    if sender not in ("pickle", "orchestrator", "muse", "instinct", "hark", "system"):
+        sender = "pickle"
+    message = body.get("message")
+    if not isinstance(message, str) or not message.strip():
+        return jsonify(ok=False, error="message_required"), 400
+    message = message.strip()
+    if len(message) > MAX_REPLY_LEN:
+        return jsonify(ok=False, error="message_too_long", max_length=MAX_REPLY_LEN), 400
+
+    now = int(time.time())
+    post_id = f"ap_{now}_{uuid.uuid4().hex[:8]}"
+    post_entry = {
+        "id": post_id,
+        "sender": sender,
+        "message": message,
+        "ref_id": (body.get("ref_id") or "").strip()[:64] or None,
+        "kind": (body.get("kind") or "message").strip()[:32] or "message",
+        "created_at": now,
+    }
+
+    with _STATE_LOCK:
+        state = _load_state_unlocked()
+        if "posts" not in state or not isinstance(state["posts"], list):
+            state["posts"] = []
+        state["posts"].append(post_entry)
+        _save_state_unlocked(state)
+
+    return jsonify(ok=True, id=post_id, sender=sender)
+
+
 @app.get("/api/agent-chat/feed")
 @require_auth(shared_only=False)
 def agent_chat_feed():
     with _STATE_LOCK:
         state = _load_state_unlocked()
         sorted_items = sorted(
-            state["items"],
+            state.get("items", []),
             key=lambda x: (x.get("created_at") or 0, x.get("id") or ""),
         )
         feed_items = [
@@ -623,6 +673,7 @@ def agent_chat_feed():
                 "id": x.get("id"),
                 "message": x.get("message"),
                 "source": x.get("source", "dashboard"),
+                "target": x.get("target", "muse"),
                 "status": x.get("status", "pending"),
                 "reply": x.get("reply"),
                 "acked": bool(x.get("acked", False)),
@@ -632,7 +683,16 @@ def agent_chat_feed():
             }
             for x in sorted_items
         ]
-    return jsonify(ok=True, count=len(feed_items), items=feed_items)
+        sorted_posts = sorted(
+            state.get("posts", []),
+            key=lambda p: (p.get("created_at") or 0, p.get("id") or ""),
+        )
+    return jsonify(
+        ok=True,
+        count=len(feed_items),
+        items=feed_items,
+        posts=sorted_posts,
+    )
 
 
 if __name__ == "__main__":

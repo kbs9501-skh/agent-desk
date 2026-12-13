@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>비서실 웹 대시보드</title>
+  <title>에이전트 단톡방 · 비서실</title>
   <link rel="stylesheet" href="style.css" />
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
@@ -12,11 +12,14 @@
     <header class="topbar">
       <div class="brand">
         <span class="brand-badge">OFFICE</span>
-        <h1>비서실 대시보드</h1>
+        <div>
+          <h1>에이전트 채팅방</h1>
+          <p class="member-strip">🥒 피클AI(총괄) · ✨ 메타 뮤즈 · ⚡ 인스팅트 · 📌 하크</p>
+        </div>
       </div>
       <div class="topbar-actions">
         <span id="authStatus" class="status-pill status-off">로그인 필요</span>
-        <button id="settingsToggleBtn" class="btn btn-ghost" type="button">⚙️ 연결 설정</button>
+        <button id="settingsToggleBtn" class="btn btn-ghost" type="button">⚙️ 설정</button>
       </div>
     </header>
 
@@ -24,7 +27,7 @@
       <div class="settings-grid">
         <label class="field">
           <span>Render 릴레이 서버 주소</span>
-          <input id="relayUrlInput" type="url" placeholder="https://your-relay.onrender.com" />
+          <input id="relayUrlInput" type="url" placeholder="https://agent-desk-vm22.onrender.com" />
         </label>
         <label class="field">
           <span>Google Client ID (OAuth)</span>
@@ -39,79 +42,47 @@
       <p class="hint">※ 공용 API 키는 프런트엔드에 저장하지 않으며, Google 로그인 후 발급된 세션 토큰으로만 통신합니다.</p>
     </section>
 
-    <nav class="tabbar" aria-label="대시보드 탭">
-      <button id="tabDeskBtn" class="tab-btn active" type="button" data-tab="desk">💼 비서실 지시</button>
-      <button id="tabAgentRoomBtn" class="tab-btn" type="button" data-tab="agent-room">💬 에이전트 채팅방</button>
-    </nav>
-
-    <main id="deskPanel" class="main-panel">
-      <div class="feed-header">
-        <div>
-          <h2>대화 피드</h2>
-          <p id="pollStatusText" class="subtext">25초 간격 자동 확인 대기</p>
-        </div>
-        <div class="feed-actions">
-          <button id="manualPollBtn" class="btn btn-ghost" type="button">↻ 지금 확인</button>
-          <button id="clearLocalFeedBtn" class="btn btn-ghost" type="button">화면 비우기</button>
-        </div>
-      </div>
-
-      <div id="chatFeed" class="chat-feed" aria-live="polite">
-        <div class="empty-state">
-          아직 대화가 없어요. 우측 상단 <strong>연결 설정</strong>에서 릴레이 주소와 Google 로그인을 마친 뒤 지시를 보내보세요.
-        </div>
-      </div>
-
-      <form id="composerForm" class="composer">
-        <div class="target-row">
-          <label for="targetSelect" class="target-label">지시 대상</label>
-          <select id="targetSelect" class="target-select" aria-label="지시 대상 선택">
-            <option value="pickle">🥒 피클AI (기본 비서)</option>
-            <option value="muse">✨ 메타 뮤즈 (Meta Muse)</option>
-          </select>
-          <span id="targetHint" class="target-hint">메타 뮤즈 선택 시 릴레이 큐(/api/muse-chat/send)로 전달됩니다.</span>
-        </div>
-
-        <div class="input-row">
-          <textarea
-            id="messageInput"
-            rows="2"
-            maxlength="4000"
-            placeholder="지시할 내용을 입력하세요 (최대 4000자)..."
-          ></textarea>
-          <button id="sendBtn" class="btn btn-primary send-btn" type="submit">전송</button>
-        </div>
-      </form>
-    </main>
-
-    <section id="agentRoomPanel" class="agent-room-shell hidden" aria-label="에이전트 채팅방">
+    <main class="agent-room-shell">
       <div class="kakao-room">
         <header class="kakao-header">
           <div>
-            <h2>에이전트 채팅방</h2>
-            <p id="agentFeedStatus" class="subtext">28초마다 자동 갱신 · 피클AI · 메타 뮤즈 공유</p>
+            <h2>통합 단톡방</h2>
+            <p id="agentFeedStatus" class="subtext">25초마다 자동 갱신 · 전원 맥락 공유</p>
           </div>
           <div class="feed-actions">
             <button id="agentRefreshBtn" class="btn btn-ghost" type="button">↻ 새로고침</button>
-            <button id="agentClearBtn" class="btn btn-ghost" type="button" title="서버 데이터는 유지하고 화면만 정리합니다">정리</button>
+            <button id="agentClearBtn" class="btn btn-ghost" type="button" title="서버 데이터는 유지하고 화면만 비웁니다">정리</button>
           </div>
         </header>
 
         <div id="agentChatStream" class="kakao-stream" aria-live="polite">
-          <div class="kakao-empty">대화 내역이 없어요. 아래에서 메타 뮤즈에게 말을 걸어보세요.</div>
+          <div class="kakao-empty">대화 내역이 없어요. 아래에서 에이전트들에게 지시를 내려보세요.</div>
         </div>
 
-        <form id="agentComposerForm" class="kakao-composer">
-          <textarea
-            id="agentMessageInput"
-            rows="2"
-            maxlength="4000"
-            placeholder="메타 뮤즈에게 보낼 메시지를 입력하세요 (피클AI도 이 대화를 볼 수 있어요)..."
-          ></textarea>
-          <button id="agentSendBtn" class="btn btn-kakao send-btn" type="submit">전송</button>
+        <form id="agentComposerForm" class="kakao-composer-wrap">
+          <div class="target-bar">
+            <label for="targetSelect" class="target-label">지시 대상</label>
+            <select id="targetSelect" class="target-select" aria-label="지시 대상 선택">
+              <option value="all">👥 전체 (오케스트레이션)</option>
+              <option value="pickle">🥒 피클AI (총괄·실행)</option>
+              <option value="muse">✨ 메타 뮤즈 (Meta Muse)</option>
+              <option value="instinct">⚡ 인스팅트 (Instinct)</option>
+              <option value="hark">📌 하크 (Hark)</option>
+            </select>
+            <span id="targetHint" class="target-hint">오케스트레이터(피클AI)가 분업 배정 후 각 비서와 함께 처리합니다.</span>
+          </div>
+          <div class="kakao-composer">
+            <textarea
+              id="agentMessageInput"
+              rows="2"
+              maxlength="4000"
+              placeholder="지시할 내용을 입력하세요 (최대 4000자)..."
+            ></textarea>
+            <button id="agentSendBtn" class="btn btn-kakao send-btn" type="submit">전송</button>
+          </div>
         </form>
       </div>
-    </section>
+    </main>
   </div>
 
   <script src="app.js"></script>
