@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>비서실 웹 대시보드</title>
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">OFFICE</span>
+        <h1>비서실 대시보드</h1>
+      </div>
+      <div class="topbar-actions">
+        <span id="authStatus" class="status-pill status-off">로그인 필요</span>
+        <button id="settingsToggleBtn" class="btn btn-ghost" type="button">⚙️ 연결 설정</button>
+      </div>
+    </header>
+
+    <section id="settingsPanel" class="settings-panel hidden" aria-label="연결 설정">
+      <div class="settings-grid">
+        <label class="field">
+          <span>Render 릴레이 서버 주소</span>
+          <input id="relayUrlInput" type="url" placeholder="https://your-relay.onrender.com" />
+        </label>
+        <label class="field">
+          <span>Google Client ID (OAuth)</span>
+          <input id="googleClientIdInput" type="text" placeholder="xxxx.apps.googleusercontent.com" />
+        </label>
+      </div>
+      <div class="settings-footer">
+        <button id="saveSettingsBtn" class="btn btn-primary" type="button">설정 저장 및 로그인 초기화</button>
+        <div id="googleSignInContainer" class="google-btn-wrap"></div>
+        <button id="logoutBtn" class="btn btn-ghost hidden" type="button">로그아웃</button>
+      </div>
+      <p class="hint">※ 공용 API 키는 프런트엔드에 저장하지 않으며, Google 로그인 후 발급된 세션 토큰으로만 통신합니다.</p>
+    </section>
+
+    <nav class="tabbar" aria-label="대시보드 탭">
+      <button class="tab-btn active" type="button" data-tab="desk">💼 비서실 지시</button>
+      <span class="tab-placeholder" title="3단계에서 추가 예정">💬 에이전트 채팅방 (예정)</span>
+    </nav>
+
+    <main class="main-panel">
+      <div class="feed-header">
+        <div>
+          <h2>대화 피드</h2>
+          <p id="pollStatusText" class="subtext">25초 간격 자동 확인 대기</p>
+        </div>
+        <div class="feed-actions">
+          <button id="manualPollBtn" class="btn btn-ghost" type="button">↻ 지금 확인</button>
+          <button id="clearLocalFeedBtn" class="btn btn-ghost" type="button">화면 비우기</button>
+        </div>
+      </div>
+
+      <div id="chatFeed" class="chat-feed" aria-live="polite">
+        <div class="empty-state">
+          아직 대화가 없어요. 우측 상단 <strong>연결 설정</strong>에서 릴레이 주소와 Google 로그인을 마친 뒤 지시를 보내보세요.
+        </div>
+      </div>
+
+      <form id="composerForm" class="composer">
+        <div class="target-row">
+          <label for="targetSelect" class="target-label">지시 대상</label>
+          <select id="targetSelect" class="target-select" aria-label="지시 대상 선택">
+            <option value="pickle">🥒 피클AI (기본 비서)</option>
+            <option value="muse">✨ 메타 뮤즈 (Meta Muse)</option>
+          </select>
+          <span id="targetHint" class="target-hint">메타 뮤즈 선택 시 릴레이 큐(/api/muse-chat/send)로 전달됩니다.</span>
+        </div>
+
+        <div class="input-row">
+          <textarea
+            id="messageInput"
+            rows="2"
+            maxlength="4000"
+            placeholder="지시할 내용을 입력하세요 (최대 4000자)..."
+          ></textarea>
+          <button id="sendBtn" class="btn btn-primary send-btn" type="submit">전송</button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
