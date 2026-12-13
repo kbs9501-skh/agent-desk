@@ -30,6 +30,16 @@ class MuseChatRelayTest(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertTrue(res.get_json()["ok"])
 
+    def test_openapi_spec(self):
+        res = self.client.get("/openapi.json")
+        self.assertEqual(res.status_code, 200)
+        spec = res.get_json()
+        self.assertEqual(spec["openapi"], "3.0.3")
+        self.assertIn("/api/muse-chat/signal", spec["paths"])
+        self.assertIn("/api/muse-chat/pending", spec["paths"])
+        self.assertIn("/api/muse-chat/reply", spec["paths"])
+        self.assertIn("/api/agent-chat/feed", spec["paths"])
+
     def test_full_queue_flow_with_session_and_shared_key(self):
         # 1. send with session Bearer token
         res = self.client.post(

@@ -356,6 +356,76 @@ def health():
     return jsonify(ok=True, service="agent-desk-relay", ts=int(time.time()))
 
 
+@app.get("/openapi.json")
+def openapi_spec():
+    base_url = request.url_root.rstrip("/")
+    spec = {
+        "openapi": "3.0.3",
+        "info": {
+            "title": "Agent Desk Relay API",
+            "version": "1.0.0",
+            "description": "Relay queue API for Agent Desk dashboard, Meta Muse, and Pickle.",
+        },
+        "servers": [{"url": base_url}],
+        "components": {
+            "securitySchemes": {
+                "ApiKeyAuth": {
+                    "type": "apiKey",
+                    "in": "header",
+                    "name": "X-API-Key",
+                }
+            }
+        },
+        "security": [{"ApiKeyAuth": []}],
+        "paths": {
+            "/api/muse-chat/signal": {
+                "get": {
+                    "operationId": "getMuseChatSignal",
+                    "summary": "Check if pending messages exist",
+                    "responses": {"200": {"description": "Signal status"}},
+                }
+            },
+            "/api/muse-chat/pending": {
+                "get": {
+                    "operationId": "getMuseChatPending",
+                    "summary": "List pending messages for Meta Muse",
+                    "responses": {"200": {"description": "Pending messages"}},
+                }
+            },
+            "/api/muse-chat/reply": {
+                "post": {
+                    "operationId": "postMuseChatReply",
+                    "summary": "Submit a reply for a pending message id",
+                    "requestBody": {
+                        "required": True,
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["id", "reply"],
+                                    "properties": {
+                                        "id": {"type": "string"},
+                                        "reply": {"type": "string", "maxLength": 10000},
+                                    },
+                                }
+                            }
+                        },
+                    },
+                    "responses": {"200": {"description": "Reply stored"}},
+                }
+            },
+            "/api/agent-chat/feed": {
+                "get": {
+                    "operationId": "getAgentChatFeed",
+                    "summary": "Read chronological agent chat feed",
+                    "responses": {"200": {"description": "Feed items"}},
+                }
+            },
+        },
+    }
+    return jsonify(spec)
+
+
 @app.post("/api/auth/google")
 def auth_google():
     body = request.get_json(silent=True) or {}
