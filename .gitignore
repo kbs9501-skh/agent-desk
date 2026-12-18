@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+src-tauri/target/
+src-tauri/gen/
+.DS_Store
+*.log
+*.pfx
+*.p12
+*.pem
+*.key
+.env
+.env.*
+src-tauri/ci-overlay.json
